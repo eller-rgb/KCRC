@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
-const subjects=['Contabilidade Geral','Contabilidade de Custos','Contabilidade Aplicada ao Setor Público','Contabilidade Gerencial','Controladoria','Auditoria Contábil','Perícia Contábil','Teoria da Contabilidade','Legislação e Ética Profissional','Princípios e Normas Brasileiras de Contabilidade','Matemática Financeira e Estatística','Direito e Legislação'];
+const subjects=['Língua Portuguesa','Matemática Financeira e Estatística','Noções de Direito e Legislação Aplicada','Legislação e Ética Profissional','Teoria da Contabilidade','Contabilidade Geral e Normas Brasileiras de Contabilidade','Contabilidade de Custos','Contabilidade Gerencial','Contabilidade Aplicada ao Setor Público','Controladoria','Auditoria Contábil','Perícia Contábil'];
 const titles={home:'Bom estudo! 👋',subjects:'Disciplinas',quiz:'Banco de questões',bank:'Gerenciar questões',performance:'Seu desempenho'};
 const defaultStats={total:0,correct:0,wrong:0,bySubject:{},attempts:[]};
 let stats=loadLocal(), supabase=null, session=null, syncEnabled=false, saveTimer=null;
@@ -93,6 +93,44 @@ async function deleteQuestion(id){
   if(error){alert('Não foi possível excluir: '+error.message);return}await loadQuestionList();
 }
 $('reloadQuestionsBtn').onclick=loadQuestionList;
+
+$('importJsonBtn').onclick=async()=>{
+  const file=$('jsonBankFile').files[0];
+  if(!file){$('jsonImportStatus').textContent='Selecione o arquivo JSON de questões.';return}
+  if(!session||!supabase){$('jsonImportStatus').textContent='Entre na sua conta KCRC antes de importar.';return}
+  $('importJsonBtn').disabled=true;$('jsonImportStatus').textContent='Lendo e validando o arquivo…';
+  try{
+    const parsed=JSON.parse(await file.text());
+    if(!Array.isArray(parsed)||!parsed.length)throw new Error('O arquivo não contém uma lista válida de questões.');
+    const ready=parsed.map(q=>({
+      subject:q.subject,question_text:q.question_text,options:q.options,
+      correct_answer:q.correct_answer,explanation:q.explanation||'',
+      source_name:q.source_name,exam_year:q.exam_year,source_type:'manual'
+    }));
+    for(let i=0;i<ready.length;i++){
+      const problem=validateQuestion(ready[i]);
+      if(problem)throw new Error('Questão KCRC #'+(parsed[i].sequence_number||i+1)+': '+problem);
+    }
+    $('jsonImportStatus').textContent='Verificando questões já cadastradas…';
+    const {data:existing,error:lookupError}=await supabase.from('kcrc_questions').select('source_name').eq('user_id',session.user.id);
+    if(lookupError)throw lookupError;
+    const known=new Set((existing||[]).map(q=>q.source_name));
+    const fresh=ready.filter(q=>!known.has(q.source_name));
+    if(!fresh.length){$('jsonImportStatus').textContent='Nenhuma questão nova: este banco já foi importado anteriormente.';return}
+    let inserted=0;
+    for(let i=0;i<fresh.length;i+=25){
+      const batch=fresh.slice(i,i+25).map(q=>({...q,user_id:session.user.id}));
+      const {error}=await supabase.from('kcrc_questions').insert(batch);
+      if(error)throw new Error('Foram importadas '+inserted+' questões antes de uma falha: '+error.message+' Você pode executar a importação novamente; as já cadastradas serão ignoradas.');
+      inserted+=batch.length;
+      $('jsonImportStatus').textContent='Importando… '+inserted+' de '+fresh.length;
+    }
+    $('jsonImportStatus').textContent='Importação concluída: '+inserted+' questões adicionadas. As questões já cadastradas foram ignoradas.';
+    await loadQuestionList();
+  }catch(err){$('jsonImportStatus').textContent='Não foi possível importar: '+err.message}
+  finally{$('importJsonBtn').disabled=false}
+};
+
 const originalShowPage=showPage;
 document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.page==='bank')b.addEventListener('click',loadQuestionList)});
 $('accountBtn').addEventListener('click',()=>{if(session)loadQuestionList()});
