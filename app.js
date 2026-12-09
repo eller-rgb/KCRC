@@ -50,7 +50,7 @@ async function loadQuizQuestions(){
   if(quizLoading)return;
   quizLoading=true;status.textContent='Carregando questões do banco…';
   try{
-    const {data,error}=await supabase.from('kcrc_questions').select('id,subject,question_text,options,correct_answer,explanation,source_name,exam_year,created_at').eq('user_id',session.user.id).order('created_at',{ascending:true});
+    const {data,error}=await supabase.from('kcrc_questions').select('id,subject,question_text,options,correct_answer,explanation,source_name,exam_year,created_at').order('created_at',{ascending:true});
     if(error)throw error;
     quizQuestions=data||[];
     fillQuizFilters();
@@ -153,7 +153,7 @@ async function loadQuestionList(){
   const {data,error}=await supabase.from('kcrc_questions').select('*').order('created_at',{ascending:false});
   if(error){target.textContent='Erro ao carregar: '+error.message;return}
   if(!data?.length){target.textContent='Ainda não há questões cadastradas. Use o formulário ou importe um PDF.';return}
-  target.innerHTML=data.map(q=>'<article class="question-item"><h3>'+htmlSafe(q.subject)+' — '+htmlSafe(q.source_name||'Sem identificação de prova')+'</h3><p>'+htmlSafe(q.question_text)+'</p><div class="hint">Gabarito: '+htmlSafe(q.correct_answer)+' · '+htmlSafe(q.exam_year||'Ano não informado')+'</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn secondary" data-edit-q="'+q.id+'">Editar</button><button class="btn ghost" data-delete-q="'+q.id+'">Excluir</button></div></article>').join('');
+  target.innerHTML=data.map(q=>'<article class="question-item"><h3>'+htmlSafe(q.subject)+' — '+htmlSafe(q.source_name||'Sem identificação de prova')+'</h3><p>'+htmlSafe(q.question_text)+'</p><div class="hint">Gabarito: '+htmlSafe(q.correct_answer)+' · '+htmlSafe(q.exam_year||'Ano não informado')+'</div>'+(q.user_id===session.user.id?'<div style="display:flex;gap:8px;margin-top:10px"><button class="btn secondary" data-edit-q="'+q.id+'">Editar</button><button class="btn ghost" data-delete-q="'+q.id+'">Excluir</button></div>':'<div class="hint">Questão compartilhada · somente leitura</div>')+'</article>').join('');
   target.querySelectorAll('[data-edit-q]').forEach(btn=>btn.onclick=()=>editQuestion(data.find(q=>q.id===btn.dataset.editQ)));
   target.querySelectorAll('[data-delete-q]').forEach(btn=>btn.onclick=()=>deleteQuestion(btn.dataset.deleteQ));
 }
@@ -188,7 +188,7 @@ $('importJsonBtn').onclick=async()=>{
       if(problem)throw new Error('Questão KCRC #'+(parsed[i].sequence_number||i+1)+': '+problem);
     }
     $('jsonImportStatus').textContent='Verificando questões já cadastradas…';
-    const {data:existing,error:lookupError}=await supabase.from('kcrc_questions').select('source_name').eq('user_id',session.user.id);
+    const {data:existing,error:lookupError}=await supabase.from('kcrc_questions').select('source_name');
     if(lookupError)throw lookupError;
     const known=new Set((existing||[]).map(q=>q.source_name));
     const fresh=ready.filter(q=>!known.has(q.source_name));
