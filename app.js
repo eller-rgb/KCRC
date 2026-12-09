@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 const subjects=['Contabilidade Geral','Contabilidade de Custos','Contabilidade Aplicada ao Setor Público','Contabilidade Gerencial','Controladoria','Auditoria Contábil','Perícia Contábil','Teoria da Contabilidade','Legislação e Ética Profissional','Princípios e Normas Brasileiras de Contabilidade','Matemática Financeira e Estatística','Direito e Legislação'];
-const titles={home:'Bom estudo! 👋',subjects:'Disciplinas',quiz:'Banco de questões',performance:'Seu desempenho'};
+const titles={home:'Bom estudo! 👋',subjects:'Disciplinas',quiz:'Banco de questões',bank:'Gerenciar questões',performance:'Seu desempenho'};
 const defaultStats={total:0,correct:0,wrong:0,bySubject:{},attempts:[]};
 let stats=loadLocal(), supabase=null, session=null, syncEnabled=false, saveTimer=null;
 const $=id=>document.getElementById(id);
@@ -27,3 +27,121 @@ $('answerForm').addEventListener('submit',e=>{e.preventDefault();const chosen=do
 $('date').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date());renderSubjects();renderStats();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 if(configured()){supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);supabase.auth.getSession().then(async({data})=>{session=data.session;if(session){syncEnabled=true;await pullCloud()}updateAccount()});supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;syncEnabled=!!newSession;updateAccount()});setSync('Nuvem configurada',false)}else setSync('Aguardando configuração da nuvem',false);
+
+
+// ===== KCRC QUESTION BANK: manual entry and PDF import =====
+let editingQuestionId = null;
+let pdfDraftQuestions = [];
+const questionSubjects = subjects;
+function htmlSafe(value=''){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function fillSubjectSelects(){
+  ['qSubject','pdfSubject'].forEach(id=>{const el=$(id);if(el)el.innerHTML=questionSubjects.map(s=>'<option value="'+htmlSafe(s)+'">'+htmlSafe(s)+'</option>').join('')});
+}
+function questionOptionsFromForm(){
+  const out={};['A','B','C','D','E'].forEach(k=>{const v=$('q'+k).value.trim();if(v)out[k]=v});return out;
+}
+function resetQuestionForm(){
+  editingQuestionId=null;$('manualQuestionForm').reset();$('saveManualBtn').textContent='Salvar questão';$('cancelEditBtn').hidden=true;
+}
+function readManualQuestion(){
+  const options=questionOptionsFromForm();
+  return {subject:$('qSubject').value,question_text:$('qText').value.trim(),options,correct_answer:$('qCorrect').value,explanation:$('qExplanation').value.trim(),source_name:$('qSource').value.trim(),exam_year:$('qYear').value?Number($('qYear').value):null,source_type:'manual'};
+}
+function validateQuestion(q){
+  const keys=Object.keys(q.options||{});
+  if(!q.subject||!q.question_text||keys.length<4||!q.correct_answer||!q.options[q.correct_answer])return 'Preencha disciplina, enunciado, pelo menos quatro alternativas e um gabarito que exista nas alternativas.';
+  return '';
+}
+async function saveQuestion(q,id=null){
+  if(!supabase||!session)throw new Error('Entre na sua conta do KCRC para salvar questões na nuvem.');
+  const payload={...q,user_id:session.user.id};
+  const result=id
+    ? await supabase.from('kcrc_questions').update(payload).eq('id',id).select().single()
+    : await supabase.from('kcrc_questions').insert(payload).select().single();
+  if(result.error)throw result.error;
+  return result.data;
+}
+$('manualQuestionForm').addEventListener('submit',async e=>{
+  e.preventDefault();const q=readManualQuestion(),problem=validateQuestion(q);
+  if(problem){$('manualStatus').textContent=problem;return}
+  $('saveManualBtn').disabled=true;$('manualStatus').textContent='Salvando…';
+  try{await saveQuestion(q,editingQuestionId);$('manualStatus').textContent=editingQuestionId?'Questão atualizada.':'Questão cadastrada.';resetQuestionForm();await loadQuestionList()}
+  catch(err){$('manualStatus').textContent='Não foi possível salvar: '+err.message}
+  finally{$('saveManualBtn').disabled=false}
+});
+$('cancelEditBtn').onclick=()=>{resetQuestionForm();$('manualStatus').textContent='Edição cancelada.'};
+async function loadQuestionList(){
+  const target=$('questionList');if(!session||!supabase){target.textContent='Entre na sua conta para carregar suas questões.';return}
+  target.textContent='Carregando questões…';
+  const {data,error}=await supabase.from('kcrc_questions').select('*').order('created_at',{ascending:false});
+  if(error){target.textContent='Erro ao carregar: '+error.message;return}
+  if(!data?.length){target.textContent='Ainda não há questões cadastradas. Use o formulário ou importe um PDF.';return}
+  target.innerHTML=data.map(q=>'<article class="question-item"><h3>'+htmlSafe(q.subject)+' — '+htmlSafe(q.source_name||'Sem identificação de prova')+'</h3><p>'+htmlSafe(q.question_text)+'</p><div class="hint">Gabarito: '+htmlSafe(q.correct_answer)+' · '+htmlSafe(q.exam_year||'Ano não informado')+'</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn secondary" data-edit-q="'+q.id+'">Editar</button><button class="btn ghost" data-delete-q="'+q.id+'">Excluir</button></div></article>').join('');
+  target.querySelectorAll('[data-edit-q]').forEach(btn=>btn.onclick=()=>editQuestion(data.find(q=>q.id===btn.dataset.editQ)));
+  target.querySelectorAll('[data-delete-q]').forEach(btn=>btn.onclick=()=>deleteQuestion(btn.dataset.deleteQ));
+}
+function editQuestion(q){
+  if(!q)return;editingQuestionId=q.id;$('qSubject').value=q.subject;$('qText').value=q.question_text;
+  ['A','B','C','D','E'].forEach(k=>{$('q'+k).value=q.options?.[k]||''});
+  $('qCorrect').value=q.correct_answer;$('qExplanation').value=q.explanation||'';$('qSource').value=q.source_name||'';$('qYear').value=q.exam_year||'';
+  $('saveManualBtn').textContent='Salvar alterações';$('cancelEditBtn').hidden=false;$('manualStatus').textContent='Editando questão selecionada.';showPage('bank');window.scrollTo({top:0,behavior:'smooth'});
+}
+async function deleteQuestion(id){
+  if(!confirm('Deseja excluir esta questão?'))return;
+  const {error}=await supabase.from('kcrc_questions').delete().eq('id',id);
+  if(error){alert('Não foi possível excluir: '+error.message);return}await loadQuestionList();
+}
+$('reloadQuestionsBtn').onclick=loadQuestionList;
+const originalShowPage=showPage;
+document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.page==='bank')b.addEventListener('click',loadQuestionList)});
+$('accountBtn').addEventListener('click',()=>{if(session)loadQuestionList()});
+async function extractPdfText(file){
+  const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+  const bytes=await file.arrayBuffer(),pdf=await pdfjs.getDocument({data:bytes}).promise;let pages=[];
+  for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();const rows=new Map();
+    content.items.forEach(item=>{if(!item.str?.trim())return;const y=Math.round(item.transform?.[5]||0);const key=String(y);rows.set(key,(rows.get(key)||'')+item.str+' ')});
+    pages.push([...rows.entries()].sort((a,b)=>Number(b[0])-Number(a[0])).map(x=>x[1].trim()).join('\n'));
+  }
+  return pages.join('\n');
+}
+function parseExamQuestions(textContent,subject,year,source){
+  const lines=textContent.replace(/\r/g,'\n').split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const starts=[];const qStart=/^(?:QUEST[AÃ]O\s*)?\d{1,3}[.)\-:]\s+(.+)/i;
+  lines.forEach((line,i)=>{if(qStart.test(line))starts.push(i)});
+  const drafts=[];
+  starts.forEach((start,index)=>{
+    const chunk=lines.slice(start,starts[index+1]??lines.length);
+    const first=chunk[0].replace(qStart,'$1');let stem=[],opts={};let current=null;
+    const optStart=/^([A-E])[).:\-]\s*(.*)$/i;
+    chunk.slice(1).forEach(line=>{const m=line.match(optStart);if(m){current=m[1].toUpperCase();opts[current]=m[2]}else if(current){opts[current]+=' '+line}else{stem.push(line)}});
+    const q={subject,question_text:[first,...stem].join(' ').trim(),options:opts,correct_answer:'',explanation:'',source_name:source,exam_year:year?Number(year):null,source_type:'pdf'};
+    if(Object.keys(opts).length>=4&&q.question_text.length>15)drafts.push(q);
+  });
+  return drafts;
+}
+function renderPdfDraft(){
+  const wrap=$('pdfPreview');
+  if(!pdfDraftQuestions.length){wrap.innerHTML='<p class="statusmsg">Não foi possível identificar questões com segurança. O PDF pode ser digitalizado ou ter uma formatação diferente. Você pode cadastrar as questões manualmente.</p>';$('savePdfQuestionsBtn').hidden=true;return}
+  wrap.innerHTML='<h3>'+pdfDraftQuestions.length+' questão(ões) identificada(s). Revise os campos antes de salvar.</h3>'+pdfDraftQuestions.map((q,i)=>'<div class="preview-item" data-preview="'+i+'"><b>Questão '+(i+1)+'</b><label class="formfield"><span>Enunciado</span><textarea data-stem>'+htmlSafe(q.question_text)+'</textarea></label><div class="mini">'+['A','B','C','D','E'].filter(k=>q.options[k]!==undefined).map(k=>'<label class="formfield"><span>Alternativa '+k+'</span><textarea data-opt="'+k+'">'+htmlSafe(q.options[k])+'</textarea></label>').join('')+'</div><label class="formfield"><span>Gabarito (preencha após conferir a prova)</span><select data-key><option value="">Não informado</option>'+['A','B','C','D','E'].map(k=>'<option>'+k+'</option>').join('')+'</select></label><label class="formfield"><span>Comentário / resolução (opcional)</span><textarea data-explanation></textarea></label></div>').join('');
+  $('savePdfQuestionsBtn').hidden=false;
+}
+$('readPdfBtn').onclick=async()=>{
+  const file=$('pdfFile').files[0];if(!file){$('pdfStatus').textContent='Selecione um arquivo PDF primeiro.';return}
+  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){$('pdfStatus').textContent='Selecione um arquivo PDF válido.';return}
+  $('readPdfBtn').disabled=true;$('pdfStatus').textContent='Lendo o PDF. Aguarde…';$('pdfPreview').innerHTML='';$('savePdfQuestionsBtn').hidden=true;
+  try{const extracted=await extractPdfText(file);pdfDraftQuestions=parseExamQuestions(extracted,$('pdfSubject').value,$('pdfYear').value,file.name);$('pdfStatus').textContent=extracted.trim()?'Texto extraído. Confira cuidadosamente a prévia e preencha os gabaritos.':'Não foi encontrado texto selecionável no PDF. Pode ser necessário OCR.';renderPdfDraft()}
+  catch(err){$('pdfStatus').textContent='Falha ao ler PDF: '+err.message+' Você ainda pode cadastrar as questões manualmente.'}
+  finally{$('readPdfBtn').disabled=false}
+};
+$('savePdfQuestionsBtn').onclick=async()=>{
+  const cards=[...$('pdfPreview').querySelectorAll('[data-preview]')];const ready=[];
+  for(const card of cards){const i=Number(card.dataset.preview),q={...pdfDraftQuestions[i],question_text:card.querySelector('[data-stem]').value.trim(),correct_answer:card.querySelector('[data-key]').value,explanation:card.querySelector('[data-explanation]').value.trim(),options:{}};card.querySelectorAll('[data-opt]').forEach(el=>q.options[el.dataset.opt]=el.value.trim());const problem=validateQuestion(q);if(problem){$('pdfStatus').textContent='Revise a questão '+(i+1)+': '+problem;return}ready.push(q)}
+  if(!ready.length)return;
+  $('savePdfQuestionsBtn').disabled=true;$('pdfStatus').textContent='Salvando questões…';
+  try{for(const q of ready)await saveQuestion(q);$('pdfStatus').textContent=ready.length+' questão(ões) salvas. Confira a lista abaixo.';pdfDraftQuestions=[];$('pdfPreview').innerHTML='';$('savePdfQuestionsBtn').hidden=true;await loadQuestionList()}
+  catch(err){$('pdfStatus').textContent='Erro ao salvar: '+err.message}
+  finally{$('savePdfQuestionsBtn').disabled=false}
+};
+fillSubjectSelects();
+if(session)loadQuestionList();
