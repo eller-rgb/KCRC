@@ -29,6 +29,13 @@
 
     <section class="page" id="bank">
       <div class="sectionhead"><div><h2>Gerenciar banco de questões</h2><p class="muted">Cadastre questões manualmente ou importe uma prova em PDF para revisar antes de salvar.</p></div></div>
+      <div class="card section">
+        <div class="sectionhead"><h2>Importar banco de questões do Word</h2><span class="tag">Importação em lote</span></div>
+        <p class="muted" style="font-size:13px;line-height:1.6">Selecione o arquivo JSON preparado a partir do documento de questões. Entre na sua conta antes de importar. O KCRC ignora questões que já tenham a mesma identificação de origem, evitando duplicação em uma nova tentativa.</p>
+        <label class="formfield"><span>Arquivo de questões (.json)</span><input id="jsonBankFile" type="file" accept="application/json,.json"></label>
+        <button class="btn" type="button" id="importJsonBtn">Importar questões para minha conta</button>
+        <div class="statusmsg" id="jsonImportStatus" role="status"></div>
+      </div>
       <div class="widegrid">
         <div class="card">
           <div class="sectionhead"><h2>Cadastro manual</h2><span class="tag">Uma questão</span></div>
