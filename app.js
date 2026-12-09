@@ -196,5 +196,42 @@ $('savePdfQuestionsBtn').onclick=async()=>{
   catch(err){$('pdfStatus').textContent='Erro ao salvar: '+err.message}
   finally{$('savePdfQuestionsBtn').disabled=false}
 };
+
+// ===== Importação do banco Word (JSON) =====
+$('importWordBtn').onclick=async()=>{
+  if(!supabase||!session){$('wordImportStatus').textContent='Entre na sua conta antes de importar.';return}
+  const btn=$('importWordBtn');btn.disabled=true;$('wordImportStatus').textContent='Lendo o arquivo de questões…';
+  try{
+    const response=await fetch('./KCRC_importacao_questoes_192.json',{cache:'no-store'});
+    if(!response.ok)throw new Error('Não consegui abrir o arquivo JSON publicado junto ao KCRC.');
+    const raw=await response.json();
+    if(!Array.isArray(raw)||!raw.length)throw new Error('O arquivo não contém uma lista válida de questões.');
+    const {data:existing,error:readError}=await supabase.from('kcrc_questions').select('source_name').eq('user_id',session.user.id);
+    if(readError)throw readError;
+    const known=new Set((existing||[]).map(x=>x.source_name).filter(Boolean));
+    const clean=raw.map(q=>{
+      const options={};
+      for(const key of ['A','B','C','D','E']){
+        let value=String(q.options?.[key]||'').trim();
+        value=value.replace(/\s+(?:(?:\d{1,2}\.\s+)?(?:Língua Portuguesa|Matemática Financeira e Estatística|Noções de Direito e Legislação Aplicada|Legislação e Ética Profissional|Teoria da Contabilidade|Contabilidade Geral e Normas Brasileiras de Contabilidade|Contabilidade de Custos|Contabilidade Gerencial|Contabilidade Aplicada ao Setor Público|Controladoria|Auditoria Contábil|Perícia Contábil)\s+)?20\d{2}\/[12]\s*$/i,'').trim();
+        if(value)options[key]=value;
+      }
+      return {user_id:session.user.id,subject:String(q.subject||''),question_text:String(q.question_text||'').trim(),options,correct_answer:String(q.correct_answer||''),explanation:String(q.explanation||''),source_name:String(q.source_name||''),exam_year:q.exam_year?Number(q.exam_year):null,source_type:'manual'};
+    }).filter(q=>q.subject&&q.question_text&&Object.keys(q.options).length>=4&&q.options[q.correct_answer]&&q.source_name&&!known.has(q.source_name));
+    if(!clean.length){$('wordImportStatus').textContent='Nenhuma questão nova encontrada. As questões desse arquivo já foram importadas.';return}
+    let saved=0;
+    for(let start=0;start<clean.length;start+=30){
+      const batch=clean.slice(start,start+30);
+      const {error}=await supabase.from('kcrc_questions').insert(batch);
+      if(error)throw new Error('Foram salvas '+saved+' questão(ões) antes da falha: '+error.message);
+      saved+=batch.length;
+      $('wordImportStatus').textContent='Importando… '+saved+' de '+clean.length;
+    }
+    $('wordImportStatus').textContent='Importação concluída: '+saved+' questão(ões) adicionadas. Duas questões do documento ficaram fora do arquivo por não terem gabarito identificado com segurança.';
+    await loadQuestionList();
+  }catch(err){$('wordImportStatus').textContent='Não foi possível concluir a importação: '+err.message}
+  finally{btn.disabled=false}
+};
+
 fillSubjectSelects();
 if(session)loadQuestionList();
