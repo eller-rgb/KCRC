@@ -282,7 +282,7 @@ $('importWordBtn').onclick=async()=>{
     if(!response.ok)throw new Error('Não consegui abrir o arquivo JSON publicado junto ao KCRC.');
     const raw=await response.json();
     if(!Array.isArray(raw)||!raw.length)throw new Error('O arquivo não contém uma lista válida de questões.');
-    const {data:existing,error:readError}=await supabase.from('kcrc_questions').select('source_name').eq('user_id',session.user.id);
+    const {data:existing,error:readError}=await supabase.from('kcrc_questions').select('source_name');
     if(readError)throw readError;
     const known=new Set((existing||[]).map(x=>x.source_name).filter(Boolean));
     const clean=raw.map(q=>{
