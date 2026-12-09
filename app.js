@@ -10,10 +10,10 @@ function loadLocal(){try{return {...defaultStats,...JSON.parse(localStorage.getI
 function localSave(){localStorage.setItem('kcrc_stats',JSON.stringify(stats));}
 function configured(){return SUPABASE_URL.startsWith('https://')&&SUPABASE_ANON_KEY.length>20&&!SUPABASE_URL.includes('SEU-PROJETO')&&!SUPABASE_ANON_KEY.includes('SUA-CHAVE')}
 function setSync(text,online=false){$('syncText').textContent=text;$('syncDot').classList.toggle('online',online)}
-function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pageTitle').textContent=titles[p];if(p==='performance'||p==='home')renderStats();if(p==='bank')loadQuestionList()}
+function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pageTitle').textContent=titles[p];if(p==='performance'||p==='home')renderStats();if(p==='bank')loadQuestionList();if(p==='quiz')loadQuizQuestions()}
 window.showPage=showPage;
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
-function renderSubjects(){$('subjectGrid').innerHTML=subjects.map((s,i)=>`<div class="subject" data-subject="${i}"><span class="tag">Disciplina ${String(i+1).padStart(2,'0')}</span><strong>${s}</strong><small>Estudar conteúdo e resolver questões →</small></div>`).join('');document.querySelectorAll('.subject').forEach(el=>el.onclick=()=>showPage('quiz'))}
+function renderSubjects(){$('subjectGrid').innerHTML=subjects.map((s,i)=>`<div class="subject" data-subject="${i}"><span class="tag">Disciplina ${String(i+1).padStart(2,'0')}</span><strong>${s}</strong><small>Estudar conteúdo e resolver questões →</small></div>`).join('');document.querySelectorAll('.subject').forEach(el=>el.onclick=()=>{quizFilterSubject=subjects[Number(el.dataset.subject)]||'';showPage('quiz')})}
 function renderStats(){const rate=stats.total?Math.round(stats.correct/stats.total*100)+'%':'—';['totalStat','perfTotal'].forEach(id=>$(id).textContent=stats.total);$('rateStat').textContent=rate;$('perfRate').textContent=rate;$('perfCorrect').textContent=stats.correct;$('perfWrong').textContent=stats.wrong;const entries=Object.entries(stats.bySubject||{});$('history').innerHTML=entries.length?'<table class="table"><thead><tr><th>Disciplina</th><th>Acertos</th><th>Respostas</th><th>Aproveitamento</th></tr></thead><tbody>'+entries.map(([s,v])=>`<tr><td>${s}</td><td>${v.correct}</td><td>${v.total}</td><td>${Math.round(v.correct/v.total*100)}%</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Responda às questões para gerar seu histórico.</div>';$('homeProgress').innerHTML=`<p class="muted" style="font-size:13px">${stats.total?`Você já respondeu ${stats.total} questão(ões). Continue praticando.`:'Seu progresso aparecerá aqui após as primeiras respostas.'}</p><div class="bar"><span style="width:${stats.total?Math.round(stats.correct/stats.total*100):0}%"></span></div>`}
 function persist(){localSave();renderStats();if(syncEnabled){clearTimeout(saveTimer);saveTimer=setTimeout(pushCloud,500)}}
 async function pushCloud(){if(!session||!supabase)return;const {error}=await supabase.from('kcrc_user_data').upsert({user_id:session.user.id,progress:stats,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error){setSync('Erro ao sincronizar',false);console.error(error)}else setSync('Sincronizado na nuvem',true)}
@@ -22,12 +22,88 @@ function openAuth(){$('authWrap').classList.add('show');$('authMsg').textContent
 $('accountBtn').onclick=()=>session?signOut():openAuth();$('closeAuthBtn').onclick=()=>$('authWrap').classList.remove('show');
 async function signIn(signUp){if(!supabase){$('authMsg').textContent='A conexão com o Supabase ainda não foi configurada.';return}const email=$('email').value.trim(),password=$('password').value;if(!email||password.length<6){$('authMsg').textContent='Informe um e-mail válido e uma senha com pelo menos 6 caracteres.';return}$('authMsg').textContent='Aguarde…';const result=signUp?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(result.error){$('authMsg').textContent=result.error.message;return}if(signUp&&!result.data.session){$('authMsg').textContent='Conta criada. Confirme o e-mail enviado pelo Supabase e depois entre.';return}session=result.data.session;$('authWrap').classList.remove('show');await pullCloud();updateAccount()}
 $('signInBtn').onclick=()=>signIn(false);$('signUpBtn').onclick=()=>signIn(true);
-async function signOut(){if(supabase)await supabase.auth.signOut();session=null;syncEnabled=false;updateAccount();setSync('Somente neste dispositivo',false)}
+async function signOut(){if(supabase)await supabase.auth.signOut();session=null;syncEnabled=false;updateAccount();setSync('Somente neste dispositivo',false);$('quizQuestionArea').hidden=true;$('quizStatus').textContent='Entre na sua conta do KCRC para carregar seu banco de questões.';$('questionCount').textContent='—'}
 function updateAccount(){$('accountBtn').textContent=session?'Sair':'Entrar';if(session)setSync('Sincronização ativa',true)}
-$('answerForm').addEventListener('submit',e=>{e.preventDefault();const chosen=document.querySelector('input[name="answer"]:checked'),fb=$('feedback');if(!chosen){fb.style.display='block';fb.className='feedback bad';fb.textContent='Selecione uma alternativa antes de confirmar.';return}const ok=chosen.value==='b',key='Contabilidade Geral';stats.total++;stats[ok?'correct':'wrong']++;stats.bySubject[key]??={total:0,correct:0};stats.bySubject[key].total++;if(ok)stats.bySubject[key].correct++;stats.attempts??=[];stats.attempts.push({subject:key,correct:ok,answered_at:new Date().toISOString()});persist();fb.style.display='block';fb.className='feedback '+(ok?'good':'bad');fb.innerHTML=ok?'<b>Resposta correta!</b> O patrimônio líquido representa a participação residual nos ativos após a dedução dos passivos.':'<b>Resposta incorreta.</b> A alternativa correta é B: patrimônio líquido. Ele corresponde ao valor residual dos ativos após a dedução dos passivos.';document.querySelectorAll('input[name="answer"]').forEach(x=>x.disabled=true);e.target.querySelector('button').disabled=true});
+// ===== Resolução dinâmica do banco de questões =====
+let quizQuestions = [];
+let quizIndex = 0;
+let quizCurrent = null;
+let quizFilterSubject = '';
+let quizFilterExam = '';
+let quizLoading = false;
+function fillQuizFilters(){
+  const subjectSelect=$('quizSubject'), examSelect=$('quizExam');
+  if(subjectSelect) subjectSelect.innerHTML='<option value="">Todas as disciplinas</option>'+subjects.map(s=>'<option value="'+htmlSafe(s)+'">'+htmlSafe(s)+'</option>').join('');
+  if(examSelect){
+    const exams=[...new Set(quizQuestions.map(q=>q.source_name).filter(Boolean))].sort();
+    examSelect.innerHTML='<option value="">Todas as provas</option>'+exams.map(x=>'<option value="'+htmlSafe(x)+'">'+htmlSafe(x)+'</option>').join('');
+    examSelect.value=quizFilterExam;
+  }
+  if(subjectSelect)subjectSelect.value=quizFilterSubject;
+}
+function filteredQuizQuestions(){
+  return quizQuestions.filter(q=>(!quizFilterSubject||q.subject===quizFilterSubject)&&(!quizFilterExam||q.source_name===quizFilterExam));
+}
+async function loadQuizQuestions(){
+  const status=$('quizStatus');
+  if(!supabase||!session){status.textContent='Entre na sua conta do KCRC para carregar seu banco de questões.';$('quizQuestionArea').hidden=true;$('questionCount').textContent='—';return}
+  if(quizLoading)return;
+  quizLoading=true;status.textContent='Carregando questões do banco…';
+  try{
+    const {data,error}=await supabase.from('kcrc_questions').select('id,subject,question_text,options,correct_answer,explanation,source_name,exam_year,created_at').eq('user_id',session.user.id).order('created_at',{ascending:true});
+    if(error)throw error;
+    quizQuestions=data||[];
+    fillQuizFilters();
+    quizIndex=0;
+    renderQuizQuestion();
+  }catch(err){status.textContent='Não foi possível carregar as questões: '+err.message;$('quizQuestionArea').hidden=true}
+  finally{quizLoading=false}
+}
+function renderQuizQuestion(){
+  const list=filteredQuizQuestions();
+  $('questionCount').textContent=list.length+' questão(ões)';
+  if(!list.length){
+    $('quizQuestionArea').hidden=true;
+    $('quizStatus').textContent=quizQuestions.length?'Não há questões para os filtros selecionados.':'Seu banco ainda não possui questões cadastradas.';
+    return;
+  }
+  if(quizIndex>=list.length)quizIndex=0;
+  quizCurrent=list[quizIndex];
+  $('quizStatus').textContent='';
+  $('quizQuestionArea').hidden=false;
+  $('quizQuestionMeta').textContent=[quizCurrent.subject,quizCurrent.source_name,quizCurrent.exam_year].filter(Boolean).join(' · ')+' · Questão '+(quizIndex+1)+' de '+list.length;
+  $('quizQuestionText').textContent=quizCurrent.question_text;
+  const opts=quizCurrent.options||{};
+  $('quizOptions').innerHTML=['A','B','C','D','E'].filter(k=>opts[k]).map(k=>'<label class="option"><input type="radio" name="quizAnswer" value="'+k+'"> '+k+') '+htmlSafe(opts[k])+'</label>').join('');
+  $('quizFeedback').style.display='none';
+  $('quizFeedback').textContent='';
+  $('quizSubmitBtn').disabled=false;
+  $('nextQuestionBtn').hidden=true;
+}
+$('quizAnswerForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!quizCurrent)return;
+  const chosen=document.querySelector('input[name="quizAnswer"]:checked');
+  const fb=$('quizFeedback');
+  if(!chosen){fb.style.display='block';fb.className='feedback bad';fb.textContent='Selecione uma alternativa antes de confirmar.';return}
+  const ok=chosen.value===quizCurrent.correct_answer;
+  stats.total++;stats[ok?'correct':'wrong']++;
+  const key=quizCurrent.subject||'Sem disciplina';
+  stats.bySubject[key]??={total:0,correct:0};stats.bySubject[key].total++;
+  if(ok)stats.bySubject[key].correct++;
+  stats.attempts??=[];stats.attempts.push({question_id:quizCurrent.id,subject:key,correct:ok,answered_at:new Date().toISOString()});
+  persist();
+  fb.style.display='block';fb.className='feedback '+(ok?'good':'bad');
+  fb.textContent=ok?'Resposta correta!':('Resposta incorreta. A alternativa correta é '+quizCurrent.correct_answer+'.')+(quizCurrent.explanation?' '+quizCurrent.explanation:'');
+  document.querySelectorAll('input[name="quizAnswer"]').forEach(x=>x.disabled=true);
+  $('quizSubmitBtn').disabled=true;$('nextQuestionBtn').hidden=false;
+});
+$('nextQuestionBtn').onclick=()=>{const list=filteredQuizQuestions();if(!list.length)return;quizIndex=(quizIndex+1)%list.length;renderQuizQuestion()};
+$('quizSubject').onchange=()=>{quizFilterSubject=$('quizSubject').value;quizIndex=0;renderQuizQuestion()};
+$('quizExam').onchange=()=>{quizFilterExam=$('quizExam').value;quizIndex=0;renderQuizQuestion()};
 $('date').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date());renderSubjects();renderStats();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
-if(configured()){supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);supabase.auth.getSession().then(async({data})=>{session=data.session;if(session){syncEnabled=true;await pullCloud()}updateAccount()});supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;syncEnabled=!!newSession;updateAccount()});setSync('Nuvem configurada',false)}else setSync('Aguardando configuração da nuvem',false);
+if(configured()){supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);supabase.auth.getSession().then(async({data})=>{session=data.session;if(session){syncEnabled=true;await pullCloud();if($('quiz'))loadQuizQuestions()}updateAccount()});supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;syncEnabled=!!newSession;updateAccount()});setSync('Nuvem configurada',false)}else setSync('Aguardando configuração da nuvem',false);
 
 
 // ===== KCRC QUESTION BANK: manual entry and PDF import =====
