@@ -107,13 +107,13 @@ async function extractPdfText(file){
   return pages.join('\n');
 }
 function parseExamQuestions(textContent,subject,year,source){
-  const lines=textContent.replace(/\r/g,'\n').split('\n').map(x=>x.replace(/\\s+/g,' ').trim()).filter(Boolean);
+  const lines=textContent.replace(/\r/g,'\n').split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
   const starts=[];
   const inlineStart=/^(?:QUEST[AÃ]O\s*)?(\d{1,2})[.)\-:]\s+(.+)/i;
   lines.forEach((line,i)=>{
     const inline=line.match(inlineStart);
     if(inline){starts.push({index:i,first:inline[2]});return}
-    if(/^\\d{1,2}$/.test(line)){
+    if(/^\d{1,2}$/.test(line)){
       const n=Number(line),next=lines[i+1]||'';
       if(n>=1&&n<=50&&next.length>12&&!/^EXAME DE SUFICIÊNCIA/i.test(next))starts.push({index:i,first:next});
     }
