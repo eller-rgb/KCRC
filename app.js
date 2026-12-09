@@ -95,6 +95,7 @@ function renderQuizQuestion(){
   $('quizFeedback').textContent='';
   $('quizSubmitBtn').disabled=false;
   $('nextQuestionBtn').hidden=true;
+  $('skipQuestionBtn').hidden=false;
 }
 $('quizAnswerForm').addEventListener('submit',e=>{
   e.preventDefault();
@@ -118,6 +119,12 @@ $('nextQuestionBtn').onclick=()=>{
   const list=filteredQuizQuestions();
   if($('quizMode').value==='all'&&list.length)quizIndex=(quizIndex+1)%list.length;
   else quizIndex=0;
+  renderQuizQuestion();
+};
+$('skipQuestionBtn').onclick=()=>{
+  const list=filteredQuizQuestions();
+  if(list.length<=1){$('quizStatus').textContent='Não há outra questão pendente neste filtro.';return}
+  quizIndex=(quizIndex+1)%list.length;
   renderQuizQuestion();
 };
 $('quizSubject').onchange=()=>{quizFilterSubject=$('quizSubject').value;quizIndex=0;renderQuizQuestion()};
