@@ -41,8 +41,16 @@ function fillQuizFilters(){
   }
   if(subjectSelect)subjectSelect.value=quizFilterSubject;
 }
+function answeredQuestionIds(){
+  return new Set((stats.attempts||[]).map(a=>a.question_id).filter(Boolean));
+}
 function filteredQuizQuestions(){
-  return quizQuestions.filter(q=>(!quizFilterSubject||q.subject===quizFilterSubject)&&(!quizFilterExam||q.source_name===quizFilterExam));
+  const answered=answeredQuestionIds();
+  return quizQuestions.filter(q=>
+    (!quizFilterSubject||q.subject===quizFilterSubject)&&
+    (!quizFilterExam||q.source_name===quizFilterExam)&&
+    ($('quizMode').value==='all'||!answered.has(q.id))
+  );
 }
 async function loadQuizQuestions(){
   const status=$('quizStatus');
@@ -61,10 +69,18 @@ async function loadQuizQuestions(){
 }
 function renderQuizQuestion(){
   const list=filteredQuizQuestions();
-  $('questionCount').textContent=list.length+' questão(ões)';
+  const totalFiltered=quizQuestions.filter(q=>(!quizFilterSubject||q.subject===quizFilterSubject)&&(!quizFilterExam||q.source_name===quizFilterExam)).length;
+  $('questionCount').textContent=$('quizMode').value==='all'
+    ? list.length+' questão(ões) para revisão'
+    : list.length+' pendente(s) de '+totalFiltered;
   if(!list.length){
     $('quizQuestionArea').hidden=true;
-    $('quizStatus').textContent=quizQuestions.length?'Não há questões para os filtros selecionados.':'Seu banco ainda não possui questões cadastradas.';
+    const hasMatches=totalFiltered>0;
+    $('quizStatus').textContent=!quizQuestions.length
+      ? 'Seu banco ainda não possui questões cadastradas.'
+      : !hasMatches
+        ? 'Não há questões para os filtros selecionados.'
+        : 'Parabéns! Você já respondeu todas as questões deste filtro. Se quiser praticar novamente, selecione “Revisar todas”.';
     return;
   }
   if(quizIndex>=list.length)quizIndex=0;
@@ -98,9 +114,15 @@ $('quizAnswerForm').addEventListener('submit',e=>{
   document.querySelectorAll('input[name="quizAnswer"]').forEach(x=>x.disabled=true);
   $('quizSubmitBtn').disabled=true;$('nextQuestionBtn').hidden=false;
 });
-$('nextQuestionBtn').onclick=()=>{const list=filteredQuizQuestions();if(!list.length)return;quizIndex=(quizIndex+1)%list.length;renderQuizQuestion()};
+$('nextQuestionBtn').onclick=()=>{
+  const list=filteredQuizQuestions();
+  if($('quizMode').value==='all'&&list.length)quizIndex=(quizIndex+1)%list.length;
+  else quizIndex=0;
+  renderQuizQuestion();
+};
 $('quizSubject').onchange=()=>{quizFilterSubject=$('quizSubject').value;quizIndex=0;renderQuizQuestion()};
 $('quizExam').onchange=()=>{quizFilterExam=$('quizExam').value;quizIndex=0;renderQuizQuestion()};
+$('quizMode').onchange=()=>{quizIndex=0;renderQuizQuestion()};
 $('date').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date());renderSubjects();renderStats();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 if(configured()){supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);supabase.auth.getSession().then(async({data})=>{session=data.session;if(session){syncEnabled=true;await pullCloud();if($('quiz'))loadQuizQuestions()}updateAccount()});supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;syncEnabled=!!newSession;updateAccount();if(newSession)loadQuizQuestions()});setSync('Nuvem configurada',false)}else setSync('Aguardando configuração da nuvem',false);
