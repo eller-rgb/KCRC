@@ -10,7 +10,8 @@ function loadLocal(){try{return {...defaultStats,...JSON.parse(localStorage.getI
 function localSave(){localStorage.setItem('kcrc_stats',JSON.stringify(stats));}
 function configured(){return SUPABASE_URL.startsWith('https://')&&SUPABASE_ANON_KEY.length>20&&!SUPABASE_URL.includes('SEU-PROJETO')&&!SUPABASE_ANON_KEY.includes('SUA-CHAVE')}
 function setSync(text,online=false){$('syncText').textContent=text;$('syncDot').classList.toggle('online',online)}
-function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pageTitle').textContent=titles[p];if(p==='performance'||p==='home')renderStats();if(p==='bank')loadQuestionList()}\nwindow.showPage=showPage;
+function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pageTitle').textContent=titles[p];if(p==='performance'||p==='home')renderStats();if(p==='bank')loadQuestionList()}
+window.showPage=showPage;
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 function renderSubjects(){$('subjectGrid').innerHTML=subjects.map((s,i)=>`<div class="subject" data-subject="${i}"><span class="tag">Disciplina ${String(i+1).padStart(2,'0')}</span><strong>${s}</strong><small>Estudar conteúdo e resolver questões →</small></div>`).join('');document.querySelectorAll('.subject').forEach(el=>el.onclick=()=>showPage('quiz'))}
 function renderStats(){const rate=stats.total?Math.round(stats.correct/stats.total*100)+'%':'—';['totalStat','perfTotal'].forEach(id=>$(id).textContent=stats.total);$('rateStat').textContent=rate;$('perfRate').textContent=rate;$('perfCorrect').textContent=stats.correct;$('perfWrong').textContent=stats.wrong;const entries=Object.entries(stats.bySubject||{});$('history').innerHTML=entries.length?'<table class="table"><thead><tr><th>Disciplina</th><th>Acertos</th><th>Respostas</th><th>Aproveitamento</th></tr></thead><tbody>'+entries.map(([s,v])=>`<tr><td>${s}</td><td>${v.correct}</td><td>${v.total}</td><td>${Math.round(v.correct/v.total*100)}%</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Responda às questões para gerar seu histórico.</div>';$('homeProgress').innerHTML=`<p class="muted" style="font-size:13px">${stats.total?`Você já respondeu ${stats.total} questão(ões). Continue praticando.`:'Seu progresso aparecerá aqui após as primeiras respostas.'}</p><div class="bar"><span style="width:${stats.total?Math.round(stats.correct/stats.total*100):0}%"></span></div>`}
@@ -106,9 +107,9 @@ async function extractPdfText(file){
   return pages.join('\n');
 }
 function parseExamQuestions(textContent,subject,year,source){
-  const lines=textContent.replace(/\\r/g,'\\n').split('\\n').map(x=>x.replace(/\\s+/g,' ').trim()).filter(Boolean);
+  const lines=textContent.replace(/\r/g,'\n').split('\n').map(x=>x.replace(/\\s+/g,' ').trim()).filter(Boolean);
   const starts=[];
-  const inlineStart=/^(?:QUEST[AÃ]O\\s*)?(\\d{1,2})[.)\\-:]\\s+(.+)/i;
+  const inlineStart=/^(?:QUEST[AÃ]O\s*)?(\d{1,2})[.)\-:]\s+(.+)/i;
   lines.forEach((line,i)=>{
     const inline=line.match(inlineStart);
     if(inline){starts.push({index:i,first:inline[2]});return}
@@ -122,7 +123,7 @@ function parseExamQuestions(textContent,subject,year,source){
   unique.forEach((entry,index)=>{
     const chunk=lines.slice(entry.index+1,unique[index+1]?.index??lines.length);
     let stem=[entry.first],opts={},current=null;
-    const optStart=/^(?:\\(([A-E])\\)|([A-E])[).:]|([A-E])\\s*[-–])\\s*(.*)$/i;
+    const optStart=/^(?:\(([A-E])\)|([A-E])[).:]|([A-E])\s*[-–])\s*(.*)$/i;
     chunk.forEach(line=>{
       const m=line.match(optStart);
       if(m){current=(m[1]||m[2]||m[3]).toUpperCase();opts[current]=m[4]||''}
