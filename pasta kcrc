@@ -1,0 +1,3 @@
+Pasta destinada aos arquivos de configuração e estrutura do banco de dados do projeto KCRC.
+
+O arquivo schema.sql contém os comandos SQL necessários para criar a tabela de armazenamento dos usuários e configurar as políticas de segurança (RLS) no Supabase.
