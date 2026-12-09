@@ -1,0 +1,4 @@
+// Copie este arquivo para config.js e preencha com os dados do seu projeto Supabase.
+// Use a Project URL e a chave publishable/anon. NUNCA use a chave service_role no navegador.
+export const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
+export const SUPABASE_ANON_KEY = 'SUA-CHAVE-PUBLISHABLE-OU-ANON';

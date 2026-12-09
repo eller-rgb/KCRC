@@ -1,0 +1,12 @@
+{
+  "name": "KCRC — Preparação CFC",
+  "short_name": "KCRC",
+  "description": "Plataforma pessoal de preparação para o Exame de Suficiência do CFC.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#17294d",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
