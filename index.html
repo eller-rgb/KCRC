@@ -25,7 +25,26 @@
       <div class="section widegrid"><div class="card"><div class="sectionhead"><h2>Seu progresso</h2><span class="tag">Visão geral</span></div><p class="muted" style="font-size:13px">Acompanhe a evolução conforme resolver questões.</p><div id="homeProgress"></div></div><div class="card"><div class="sectionhead"><h2>Retomar estudos</h2></div><p class="muted">Continue sua preparação com questões, revisão de conceitos e análise dos erros.</p><button class="btn" onclick="showPage('quiz')">Resolver questão</button><hr style="border:0;border-top:1px solid var(--line);margin:20px 0"><b>Estratégia KCRC</b><p class="muted" style="font-size:13px;line-height:1.6">Estude o conceito, resolva questões, analise os erros e faça revisões espaçadas.</p></div></div>
     </section>
     <section class="page" id="subjects"><div class="sectionhead"><div><h2>Disciplinas do exame</h2><p class="muted">Selecione uma área para iniciar sua revisão.</p></div></div><div class="subjectgrid" id="subjectGrid"></div></section>
-    <section class="page" id="quiz"><div class="card" style="max-width:850px"><div class="sectionhead"><div><span class="tag">Questão demonstrativa</span><h2 style="margin-top:12px">Contabilidade Geral</h2></div><span class="muted" id="questionCount">Questão 1</span></div><div class="question">No patrimônio de uma entidade, a diferença entre o total do ativo e o total do passivo exigível corresponde ao:</div><form id="answerForm"><label class="option"><input type="radio" name="answer" value="a"> A) Capital de terceiros.</label><label class="option"><input type="radio" name="answer" value="b"> B) Patrimônio líquido.</label><label class="option"><input type="radio" name="answer" value="c"> C) Ativo circulante.</label><label class="option"><input type="radio" name="answer" value="d"> D) Resultado operacional.</label><button class="btn" type="submit">Confirmar resposta</button></form><div id="feedback" class="feedback"></div><p class="disclaimer">Questão autoral para demonstração. Não é uma questão oficial do CFC.</p></div></section>
+    <section class="page" id="quiz">
+      <div class="card" style="max-width:900px">
+        <div class="sectionhead"><div><span class="tag">Banco de questões</span><h2 style="margin-top:12px">Resolver questões</h2></div><span class="muted" id="questionCount">Carregando…</span></div>
+        <div class="formgrid">
+          <label class="formfield"><span>Disciplina</span><select id="quizSubject"><option value="">Todas as disciplinas</option></select></label>
+          <label class="formfield"><span>Prova / ano</span><select id="quizExam"><option value="">Todas as provas</option></select></label>
+        </div>
+        <div class="statusmsg" id="quizStatus" role="status">Entre na sua conta para carregar as questões.</div>
+        <div id="quizQuestionArea" hidden>
+          <div class="hint" id="quizQuestionMeta"></div>
+          <div class="question" id="quizQuestionText"></div>
+          <form id="quizAnswerForm">
+            <div id="quizOptions"></div>
+            <button class="btn" type="submit" id="quizSubmitBtn">Confirmar resposta</button>
+          </form>
+          <div id="quizFeedback" class="feedback"></div>
+          <button class="btn secondary" type="button" id="nextQuestionBtn" style="margin-top:14px" hidden>Próxima questão</button>
+        </div>
+      </div>
+    </section>
 
     <section class="page" id="bank">
       <div class="sectionhead"><div><h2>Gerenciar banco de questões</h2><p class="muted">Cadastre questões manualmente ou importe uma prova em PDF para revisar antes de salvar.</p></div></div>
