@@ -21,10 +21,10 @@ create index if not exists kcrc_questions_user_subject_idx
 alter table public.kcrc_questions enable row level security;
 
 drop policy if exists "KCRC questions: read own" on public.kcrc_questions;
-create policy "KCRC questions: read own"
+create policy "KCRC questions: read shared bank"
   on public.kcrc_questions for select
   to authenticated
-  using (auth.uid() = user_id);
+  using (true);
 
 drop policy if exists "KCRC questions: insert own" on public.kcrc_questions;
 create policy "KCRC questions: insert own"
