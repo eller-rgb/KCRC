@@ -1,32 +1,36 @@
-KCRC — PROTÓTIPO PESSOAL COM SINCRONIZAÇÃO EM NUVEM
+KCRC — APLICATIVO PESSOAL DE ESTUDOS DO EXAME DE SUFICIÊNCIA CFC
 
 O QUE ESTA VERSÃO CONTÉM
 - Dashboard responsivo para computador e celular.
 - Estrutura PWA para instalação na tela inicial do celular.
-- Salvamento local imediato no navegador.
-- Integração preparada para Supabase Auth e banco PostgreSQL.
-- Políticas RLS para que cada conta só acesse seus próprios dados.
+- Salvamento local do progresso e sincronização com Supabase Auth.
+- Banco de questões com cadastro manual e leitura de provas em PDF.
+- Importação do banco organizado: 194 questões de 2025/1 a 2026/2, com gabaritos e resoluções comentadas.
 
-IMPORTANTE
-A sincronização remota só funcionará depois de criar um projeto Supabase, executar supabase/schema.sql, configurar config.js e hospedar estes arquivos em um endereço HTTPS. O protótipo ainda não está publicado nem conectado a uma conta Supabase.
+REPOSITÓRIO E HOSPEDAGEM
+- GitHub: https://github.com/eller-rgb/KCRC
+- Cloudflare Worker: https://kcrc.kassiaeller.workers.dev
+- O arquivo wrangler.jsonc configura os arquivos estáticos da raiz do repositório.
+- Para publicar manualmente, abra a pasta local do KCRC e execute: npx wrangler deploy
 
-CONFIGURAÇÃO DO SUPABASE
-1. Crie um projeto pessoal em https://supabase.com/.
-2. No SQL Editor do projeto, execute o conteúdo de supabase/schema.sql.
-3. Em Project Settings > API, copie a Project URL e a chave publishable (ou anon legada).
-4. Copie config.js.example para config.js e preencha SUPABASE_URL e SUPABASE_ANON_KEY.
-5. Não coloque a chave service_role no navegador e não compartilhe senha de sua conta.
-6. Em Authentication > URL Configuration, depois de hospedar o app, configure o Site URL e Redirect URLs para o domínio HTTPS do KCRC.
-7. Em Authentication > Providers > Email, mantenha e-mail/senha habilitado. A confirmação por e-mail pode permanecer ativa.
+SUPABASE
+O arquivo config.js contém a URL do projeto e a chave publishable do Supabase. A chave publishable/anon é apropriada para uso no navegador quando as políticas RLS estão configuradas corretamente. Nunca use service_role ou sb_secret_ no frontend.
+As tabelas utilizadas são public.kcrc_user_data e public.kcrc_questions. Os scripts schema.sql e question-bank.sql documentam a estrutura e as políticas RLS esperadas.
+Em Authentication > URL Configuration, confira se o Site URL e Redirect URLs incluem https://kcrc.kassiaeller.workers.dev. O provedor Email deve estar habilitado.
 
-HOSPEDAGEM
-Publique a pasta do projeto em um serviço de hospedagem estática HTTPS (por exemplo, Cloudflare Pages, Netlify ou Vercel). O domínio HTTPS permite acesso remoto e instalação como PWA. Não é possível usar sincronização remota apenas abrindo index.html diretamente do disco.
+IMPORTAR AS 194 QUESTÕES
+1. Abra o KCRC: https://kcrc.kassiaeller.workers.dev e entre na sua conta.
+2. Abra Gerenciar questões.
+3. Na seção “Importar banco organizado em Word”, clique em “Importar 194 questões”.
+4. Aguarde a confirmação. A rotina valida os registros, identifica duplicatas pela edição e número original e envia lotes de 30.
+5. Atualize a lista de questões e abra o Banco de questões para conferir.
 
-USO
-- Abra o endereço publicado no computador ou celular.
-- Clique em Entrar > Criar conta.
-- Use o mesmo login nos dois dispositivos.
-- As respostas são gravadas localmente e sincronizadas com o Supabase quando autenticado e conectado.
+O arquivo KCRC_importacao_questoes_194.json é a fonte atual da importação. O arquivo antigo de 192 questões foi preservado para histórico, mas não é mais usado pelo botão de importação.
 
-LIMITAÇÕES DESTA VERSÃO
-A questão exibida é demonstrativa e autoral; ainda não contém o banco de questões das provas anteriores. O projeto Supabase e a hospedagem precisam ser criados/configurados pelo titular da conta. Não envie senha, token privado ou chave service_role.
+IMPORTAÇÃO DE PDF
+A ferramenta de PDF tenta extrair enunciados e alternativas de arquivos com texto selecionável. Revise a prévia e informe o gabarito antes de salvar. PDFs digitalizados podem exigir OCR e conferência manual.
+
+SEGURANÇA
+- Não compartilhe sua senha do Supabase, tokens privados, service_role ou sb_secret_.
+- Use somente a chave publishable/anon no config.js.
+- O acesso e as alterações no banco devem ser controlados por políticas RLS.
