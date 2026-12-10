@@ -307,32 +307,53 @@ $('importWordBtn').onclick=async()=>{
   if(!supabase||!session){$('wordImportStatus').textContent='Entre na sua conta antes de importar.';return}
   const btn=$('importWordBtn');btn.disabled=true;$('wordImportStatus').textContent='Lendo o arquivo de questões…';
   try{
-    const response=await fetch('./KCRC_importacao_questoes_192.json',{cache:'no-store'});
+    const response=await fetch('./KCRC_importacao_questoes_194.json',{cache:'no-store'});
     if(!response.ok)throw new Error('Não consegui abrir o arquivo JSON publicado junto ao KCRC.');
     const raw=await response.json();
-    if(!Array.isArray(raw)||!raw.length)throw new Error('O arquivo não contém uma lista válida de questões.');
+    if(!Array.isArray(raw)||raw.length!==194)throw new Error('O arquivo precisa conter exatamente 194 questões.');
     const {data:existing,error:readError}=await supabase.from('kcrc_questions').select('source_name');
     if(readError)throw readError;
-    const known=new Set((existing||[]).map(x=>x.source_name).filter(Boolean));
-    const clean=raw.map(q=>{
+    const identity=name=>{
+      const match=String(name||'').match(/^Exame CFC\s+(20\d{2}\/[12])\s+—\s+Questão original\s+(\d+)/i);
+      return match?match[1]+'|'+match[2]:null;
+    };
+    const known=new Set((existing||[]).map(x=>identity(x.source_name)).filter(Boolean));
+    const seen=new Set();
+    const clean=[];
+    for(const [index,q] of raw.entries()){
+      const id=identity(q.source_name);
       const options={};
       for(const key of ['A','B','C','D','E']){
-        let value=String(q.options?.[key]||'').trim();
-        value=value.replace(/\s+(?:(?:\d{1,2}\.\s+)?(?:Língua Portuguesa|Matemática Financeira e Estatística|Noções de Direito e Legislação Aplicada|Legislação e Ética Profissional|Teoria da Contabilidade|Contabilidade Geral e Normas Brasileiras de Contabilidade|Contabilidade de Custos|Contabilidade Gerencial|Contabilidade Aplicada ao Setor Público|Controladoria|Auditoria Contábil|Perícia Contábil)\s+)?20\d{2}\/[12]\s*$/i,'').trim();
+        const value=String(q.options?.[key]||'').trim();
         if(value)options[key]=value;
       }
-      return {user_id:session.user.id,subject:String(q.subject||''),question_text:String(q.question_text||'').trim(),options,correct_answer:String(q.correct_answer||''),explanation:String(q.explanation||''),source_name:String(q.source_name||''),exam_year:q.exam_year?Number(q.exam_year):null,source_type:'manual'};
-    }).filter(q=>q.subject&&q.question_text&&Object.keys(q.options).length>=4&&q.options[q.correct_answer]&&q.source_name&&!known.has(q.source_name));
-    if(!clean.length){$('wordImportStatus').textContent='Nenhuma questão nova encontrada. As questões desse arquivo já foram importadas.';return}
+      if(!q.subject||!String(q.question_text||'').trim()||Object.keys(options).length<4||!options[q.correct_answer]||!id)
+        throw new Error('Registro '+(index+1)+' inválido: confira disciplina, enunciado, alternativas, gabarito e identificação da prova.');
+      if(seen.has(id))throw new Error('O arquivo contém questão duplicada: '+id+'.');
+      seen.add(id);
+      if(!known.has(id))clean.push({
+        user_id:session.user.id,
+        subject:String(q.subject),
+        question_text:String(q.question_text).trim(),
+        options,
+        correct_answer:String(q.correct_answer),
+        explanation:String(q.explanation||''),
+        source_name:String(q.source_name),
+        exam_year:q.exam_year?Number(q.exam_year):null,
+        source_type:['manual','pdf'].includes(q.source_type)?q.source_type:'manual'
+      });
+    }
+    const skipped=raw.length-clean.length;
+    if(!clean.length){$('wordImportStatus').textContent='Nenhuma questão nova encontrada. As 194 questões já estão cadastradas.';return}
     let saved=0;
     for(let start=0;start<clean.length;start+=30){
       const batch=clean.slice(start,start+30);
       const {error}=await supabase.from('kcrc_questions').insert(batch);
       if(error)throw new Error('Foram salvas '+saved+' questão(ões) antes da falha: '+error.message);
       saved+=batch.length;
-      $('wordImportStatus').textContent='Importando… '+saved+' de '+clean.length;
+      $('wordImportStatus').textContent='Importando… '+saved+' de '+clean.length+' novas questões. Duplicatas ignoradas: '+skipped+'.';
     }
-    $('wordImportStatus').textContent='Importação concluída: '+saved+' questão(ões) adicionadas. Duas questões do documento ficaram fora do arquivo por não terem gabarito identificado com segurança.';
+    $('wordImportStatus').textContent='Importação concluída: '+saved+' questão(ões) adicionadas; '+skipped+' já estavam cadastradas e foram ignoradas.';
     await loadQuestionList();
   }catch(err){$('wordImportStatus').textContent='Não foi possível concluir a importação: '+err.message}
   finally{btn.disabled=false}
