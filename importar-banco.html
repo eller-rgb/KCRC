@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Importação segura do banco — KCRC</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#172033;background:#f4f6fb}
+    *{box-sizing:border-box}body{margin:0;padding:28px 16px}.wrap{max-width:760px;margin:auto}.panel{background:#fff;border:1px solid #dce2ee;border-radius:16px;padding:24px;box-shadow:0 8px 28px #18294b0c}
+    h1{font-size:25px;margin:0 0 8px}.muted{color:#667085;line-height:1.55}.field{display:grid;gap:6px;margin:16px 0}label{font-weight:650;font-size:14px}input{font:inherit;padding:12px;border:1px solid #cbd3e1;border-radius:9px;width:100%}
+    button{font:inherit;font-weight:650;border:0;border-radius:9px;padding:12px 16px;background:#173b79;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#e8edf6;color:#20314e}.row{display:flex;gap:10px;flex-wrap:wrap}.status{white-space:pre-wrap;background:#f1f4f9;padding:14px;border-radius:10px;margin-top:16px;line-height:1.5}.warn{color:#9a3412}.success{color:#166534}.small{font-size:13px}.hidden{display:none}.divider{border:0;border-top:1px solid #e7ebf2;margin:22px 0}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="panel">
+      <h1>Importar banco de questões — KCRC</h1>
+      <p class="muted">Ferramenta administrativa para inserir questões na tabela <code>kcrc_questions</code>. A importação usa sua sessão autenticada do Supabase e as políticas RLS existentes. Não informe chave secreta ou service_role.</p>
+
+      <form id="loginForm">
+        <div class="field"><label for="email">E-mail da conta KCRC</label><input id="email" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required></div>
+        <button id="loginBtn" type="submit">Entrar no Supabase</button>
+      </form>
+      <p id="sessionStatus" class="muted small">Não autenticado.</p>
+
+      <hr class="divider">
+      <div class="field"><label for="jsonFile">Arquivo JSON do banco (194 questões)</label><input id="jsonFile" type="file" accept=".json,application/json"></div>
+      <div class="row"><button id="previewBtn" class="secondary" type="button" disabled>Validar arquivo</button><button id="importBtn" type="button" disabled>Importar questões</button></div>
+      <div id="status" class="status" role="status" aria-live="polite">Entre e selecione o arquivo JSON para iniciar.</div>
+      <p class="muted small">A ferramenta identifica questões já existentes pela edição e pelo número original, ignora duplicatas e envia em lotes de 25. Não exclui nem altera questões já cadastradas. Mantenha esta página privada e feche-a após a importação.</p>
+    </section>
+  </main>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+    import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const $ = id => document.getElementById(id);
+    let session = null;
+    let parsed = null;
+    const status = (message, kind='') => { $('status').textContent = message; $('status').className = 'status ' + kind; };
+    const identity = name => {
+      const m = String(name || '').match(/^Exame CFC\s+(20\d{2}\/[12])\s+—\s+Questão original\s+(\d+)/i);
+      return m ? `${m[1]}|${m[2]}` : null;
+    };
+
+    $('loginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      $('loginBtn').disabled = true;
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+        if (error) throw error;
+        session = data.session;
+        $('sessionStatus').textContent = `Autenticado: ${data.user.email}`;
+        $('jsonFile').disabled = false;
+        $('previewBtn').disabled = false;
+        status('Sessão iniciada. Agora selecione o JSON e valide o conteúdo.', 'success');
+      } catch (error) {
+        status(`Falha no login: ${error.message}`, 'warn');
+      } finally { $('loginBtn').disabled = false; }
+    });
+
+    $('jsonFile').addEventListener('change', () => { parsed = null; $('importBtn').disabled = true; });
+    $('previewBtn').addEventListener('click', async () => {
+      const file = $('jsonFile').files?.[0];
+      if (!session) return status('Entre primeiro na conta KCRC.', 'warn');
+      if (!file) return status('Selecione o arquivo JSON.', 'warn');
+      try {
+        const data = JSON.parse(await file.text());
+        if (!Array.isArray(data) || data.length !== 194) throw new Error('O arquivo precisa conter exatamente 194 registros.');
+        const seen = new Set();
+        for (const [index, q] of data.entries()) {
+          if (!q.subject || !q.question_text || !q.options || Object.keys(q.options).length < 4 || Object.values(q.options).some(v => typeof v !== 'string' || !v.trim()) || !q.options[q.correct_answer]) {
+            throw new Error(`Registro ${index + 1}: disciplina, enunciado, alternativas ou gabarito inválido.`);
+          }
+          if (!['A','B','C','D','E'].includes(q.correct_answer)) throw new Error(`Registro ${index + 1}: gabarito inválido.`);
+          const id = identity(q.source_name);
+          if (!id) throw new Error(`Registro ${index + 1}: source_name sem edição/número original reconhecível.`);
+          if (seen.has(id)) throw new Error(`Questão repetida no próprio arquivo: ${id}.`);
+          seen.add(id);
+        }
+        parsed = data;
+        $('importBtn').disabled = false;
+        status(`Arquivo validado: ${data.length} questões, ${seen.size} identificadores únicos.\nA importação não modifica nem apaga registros existentes.`, 'success');
+      } catch (error) { parsed = null; $('importBtn').disabled = true; status(`Não foi possível validar: ${error.message}`, 'warn'); }
+    });
+
+    $('importBtn').addEventListener('click', async () => {
+      if (!session || !parsed) return status('Faça login e valide o arquivo antes de importar.', 'warn');
+      if (!confirm('Importar as questões que ainda não existem no banco KCRC? Registros existentes serão ignorados.')) return;
+      $('importBtn').disabled = true;
+      $('previewBtn').disabled = true;
+      try {
+        const existing = new Set();
+        for (let from = 0; ; from += 500) {
+          const { data, error } = await supabase.from('kcrc_questions').select('source_name').range(from, from + 499);
+          if (error) throw error;
+          for (const row of data || []) { const id = identity(row.source_name); if (id) existing.add(id); }
+          if (!data || data.length < 500) break;
+        }
+        const fresh = parsed.filter(q => !existing.has(identity(q.source_name)));
+        const skipped = parsed.length - fresh.length;
+        if (!fresh.length) return status(`Nenhuma questão nova. ${skipped} já estavam cadastradas.`, 'success');
+        let inserted = 0;
+        for (let i = 0; i < fresh.length; i += 25) {
+          const batch = fresh.slice(i, i + 25).map(q => ({
+            user_id: session.user.id,
+            subject: q.subject,
+            question_text: q.question_text,
+            options: q.options,
+            correct_answer: q.correct_answer,
+            explanation: q.explanation || '',
+            source_name: q.source_name,
+            exam_year: q.exam_year || null,
+            source_type: ['manual','pdf'].includes(q.source_type) ? q.source_type : 'manual'
+          }));
+          const { error } = await supabase.from('kcrc_questions').insert(batch);
+          if (error) throw new Error(`Falha no lote ${Math.floor(i/25)+1}. ${inserted} inseridas antes do erro. ${error.message}`);
+          inserted += batch.length;
+          status(`Importando… ${inserted} de ${fresh.length} novas questões.\nDuplicatas ignoradas: ${skipped}.`);
+        }
+        status(`Importação concluída.\nInseridas: ${inserted}\nDuplicatas ignoradas: ${skipped}\nTotal verificado no arquivo: ${parsed.length}.`, 'success');
+      } catch (error) { status(`Importação interrompida: ${error.message}\nVocê pode validar e tentar novamente; os registros já inseridos serão reconhecidos como duplicatas.`, 'warn'); }
+      finally { $('previewBtn').disabled = false; }
+    });
+  </script>
+</body>
+</html>
